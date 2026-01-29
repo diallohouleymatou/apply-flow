@@ -11,7 +11,9 @@ export default defineNuxtConfig({
     icons: ['heroicons']
   },
   supabase: {
-    redirect: false
+    redirect: false,
+    url: process.env.SUPABASE_URL,
+    key: process.env.SUPABASE_KEY
   },
   runtimeConfig: {
     geminiApiKey: process.env.GEMINI_API_KEY,
