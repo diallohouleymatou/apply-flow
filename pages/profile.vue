@@ -1,8 +1,16 @@
 <template>
   <div class="max-w-3xl mx-auto py-10 px-8">
     <div class="mb-8">
-      <h2 class="text-2xl font-semibold tracking-tight mb-2">Profile Settings</h2>
-      <p class="text-gray-500 text-sm">Manage your professional identity and CV for auto-generation.</p>
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 class="text-2xl font-semibold tracking-tight mb-2">Profile Settings</h2>
+          <p class="text-gray-500 text-sm">Manage your professional identity and CV for auto-generation.</p>
+        </div>
+        <div class="flex flex-col items-end gap-1">
+           <span class="text-xs font-medium text-gray-600">{{ profile.profileCompleteness }}% Complete</span>
+           <UProgress :value="profile.profileCompleteness" class="w-32" :color="profile.profileCompleteness === 100 ? 'green' : 'orange'" />
+        </div>
+      </div>
     </div>
 
     <form @submit.prevent="saveProfile" class="space-y-6">
@@ -16,8 +24,12 @@
         </UFormGroup>
       </div>
 
-      <UFormGroup label="Professional Bio" name="bio" help="Brief summary of your expertise (injected into context)">
+      <UFormGroup label="Professional Bio" name="bio" help="Brief summary of your expertise.">
         <UTextarea v-model="profile.user.bio" :rows="4" placeholder="I have 5 years of experience in..." />
+      </UFormGroup>
+
+      <UFormGroup label="Top Skills" name="skills" help="Comma separated list (e.g. Vue, React, Node)">
+         <UInput v-model="skillsInput" placeholder="Add your top skills here..." icon="i-heroicons-bolt" @input="updateBioWithSkills" />
       </UFormGroup>
 
       <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -34,28 +46,35 @@
 
       <div class="space-y-2">
         <label class="block text-sm font-medium text-gray-700">Resume (PDF)</label>
-        <div class="border border-gray-200 rounded-lg p-6 bg-gray-50 flex flex-col items-center justify-center text-center">
-          <div v-if="profile.user.cv_storage_path" class="flex items-center gap-2 text-green-600 mb-3">
-            <UIcon name="i-heroicons-check-circle" class="w-5 h-5" />
-            <span class="text-sm font-medium">CV Uploaded</span>
+        <div class="border border-dashed border-gray-300 rounded-lg p-8 bg-gray-50 hover:bg-gray-100 transition-colors flex flex-col items-center justify-center text-center relative">
+
+          <div v-if="profile.user.cv_storage_path" class="flex flex-col items-center gap-2 mb-4">
+             <div class="flex items-center gap-2 text-green-600">
+               <UIcon name="i-heroicons-check-circle" class="w-8 h-8" />
+               <span class="text-base font-medium">CV Active</span>
+             </div>
+             <div class="text-xs font-mono text-gray-500 bg-white border border-gray-200 px-3 py-1 rounded-full shadow-sm">
+                {{ profile.user.cv_storage_path.split('/').pop() }}
+             </div>
           </div>
-          <div v-else class="flex items-center gap-2 text-gray-400 mb-3">
-             <UIcon name="i-heroicons-document" class="w-8 h-8" />
+          <div v-else class="flex flex-col items-center gap-2 mb-4 text-gray-400">
+             <UIcon name="i-heroicons-cloud-arrow-up" class="w-10 h-10" />
+             <span class="text-sm">Drag & drop or click to upload</span>
           </div>
           
-          <input 
-            type="file" 
-            accept=".pdf" 
-            @change="uploadCV" 
-            class="block w-full text-sm text-gray-500
-              file:mr-4 file:py-2 file:px-4
-              file:rounded-md file:border-0
-              file:text-sm file:font-semibold
-              file:bg-gray-900 file:text-white
-              hover:file:bg-gray-700
-              cursor-pointer"
-          />
-          <p class="text-xs text-gray-400 mt-2">Max 5MB. PDF only.</p>
+          <div class="relative">
+            <UButton :color="profile.user.cv_storage_path ? 'white' : 'black'" icon="i-heroicons-document-arrow-up">
+               {{ profile.user.cv_storage_path ? 'Replace CV' : 'Select PDF' }}
+            </UButton>
+            <input
+              type="file"
+              accept=".pdf"
+              @change="uploadCV"
+              class="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            />
+          </div>
+
+          <p class="text-xs text-gray-400 mt-4">Max 5MB. PDF only.</p>
         </div>
       </div>
 
@@ -76,10 +95,35 @@ const supabase = useSupabaseClient()
 const toast = useToast()
 
 const saving = ref(false)
+const skillsInput = ref('')
 
-onMounted(() => {
-  profile.fetchProfile()
+onMounted(async () => {
+  await profile.fetchProfile()
+  extractSkills()
 })
+
+function extractSkills() {
+   const match = profile.user.bio.match(/Skills: (.*)$/)
+   if (match) {
+      skillsInput.value = match[1]
+   }
+}
+
+function updateBioWithSkills() {
+   const prefix = 'Skills: '
+   const regex = /Skills: .*$/
+   const newSkillsEntry = prefix + skillsInput.value
+
+   if (profile.user.bio.match(regex)) {
+      if (!skillsInput.value) {
+         profile.user.bio = profile.user.bio.replace(/\n\nSkills: .*$/, '').replace(/Skills: .*$/, '')
+      } else {
+         profile.user.bio = profile.user.bio.replace(regex, newSkillsEntry)
+      }
+   } else if (skillsInput.value) {
+      profile.user.bio = profile.user.bio.trim() + '\n\n' + newSkillsEntry
+   }
+}
 
 async function uploadCV(event: Event) {
   const input = event.target as HTMLInputElement
