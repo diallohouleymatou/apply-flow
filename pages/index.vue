@@ -25,11 +25,25 @@
 
       <div class="flex-1 flex flex-col gap-4">
          <UFormGroup label="Job Title / Role">
-            <UInput
-              v-model="appStore.jobTitle"
-              placeholder="e.g. Senior Frontend Engineer"
-              icon="i-heroicons-briefcase"
-            />
+            <div class="flex gap-2">
+               <UInput
+                 v-model="appStore.jobTitle"
+                 placeholder="e.g. Senior Frontend Engineer"
+                 icon="i-heroicons-briefcase"
+                 class="flex-1"
+               />
+               <UButton
+                  v-if="appStore.jobDescription && !appStore.jobTitle"
+                  size="xs"
+                  color="gray"
+                  variant="soft"
+                  :loading="parsingJob"
+                  icon="i-heroicons-sparkles"
+                  @click="extractJobDetails"
+               >
+                  Auto-fill
+               </UButton>
+            </div>
          </UFormGroup>
 
          <div class="flex-1 flex flex-col">
@@ -40,6 +54,7 @@
               class="flex-1 h-full"
               :ui="{ wrapper: 'h-full', base: 'h-full p-4 font-mono text-sm' }"
               resize
+              @paste="handlePaste"
             />
          </div>
       </div>
@@ -163,10 +178,54 @@ definePageMeta({
 const appStore = useApplicationStore()
 const profileStore = useProfileStore()
 const toast = useToast()
+const parsingJob = ref(false)
 
 const canSend = computed(() => {
   return appStore.generatedContent.length > 10 && appStore.recipientEmail.includes('@')
 })
+
+function handlePaste() {
+   // Small delay to allow v-model to update
+   setTimeout(() => {
+      if (!appStore.jobTitle) extractJobDetails()
+   }, 100)
+}
+
+async function extractJobDetails() {
+   if (!appStore.jobDescription) return
+   parsingJob.value = true
+
+   try {
+      // 1. Try AI extraction
+      const { data } = await useFetch('/api/parse', {
+         method: 'POST',
+         body: { text: appStore.jobDescription, type: 'job_title' }
+      })
+
+      if (data.value?.extracted) {
+         appStore.jobTitle = data.value.extracted
+         parsingJob.value = false
+         return
+      }
+   } catch (e) {
+      console.error('AI Parse failed, falling back to regex', e)
+   }
+
+   // 2. Fallback: Regex / Heuristics
+   // Look for "Role:", "Title:", "Position:"
+   const regex = /(?:Role|Title|Position|Opportunity):\s*([^\n]+)/i
+   const match = appStore.jobDescription.match(regex)
+   if (match && match[1]) {
+      appStore.jobTitle = match[1].trim()
+   } else {
+      // Last resort: First non-empty line if short enough
+      const lines = appStore.jobDescription.split('\n').filter(l => l.trim())
+      if (lines.length > 0 && lines[0].length < 60) {
+         appStore.jobTitle = lines[0].trim()
+      }
+   }
+   parsingJob.value = false
+}
 
 async function clearInput() {
   appStore.jobDescription = ''

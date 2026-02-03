@@ -1,4 +1,5 @@
 <template>
+  <ClientOnly>
   <div class="max-w-3xl mx-auto py-10 px-8">
     <div class="mb-8">
       <div class="flex items-center justify-between">
@@ -29,7 +30,26 @@
       </UFormGroup>
 
       <UFormGroup label="Top Skills" name="skills" help="Comma separated list (e.g. Vue, React, Node)">
-         <UInput v-model="skillsInput" placeholder="Add your top skills here..." icon="i-heroicons-bolt" @input="updateBioWithSkills" />
+         <div class="flex gap-2">
+            <UInput
+              v-model="skillsInput"
+              placeholder="Add your top skills here..."
+              icon="i-heroicons-bolt"
+              @input="updateBioWithSkills"
+              class="flex-1"
+            />
+            <UButton
+               v-if="!skillsInput && profile.user.bio"
+               color="gray"
+               variant="soft"
+               size="xs"
+               :loading="parsingSkills"
+               icon="i-heroicons-sparkles"
+               @click="extractSkills(true)"
+            >
+               Auto-extract
+            </UButton>
+         </div>
       </UFormGroup>
 
       <div class="grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -83,6 +103,7 @@
       </div>
     </form>
   </div>
+  </ClientOnly>
 </template>
 
 <script setup lang="ts">
@@ -96,16 +117,39 @@ const toast = useToast()
 
 const saving = ref(false)
 const skillsInput = ref('')
+const parsingSkills = ref(false)
 
 onMounted(async () => {
   await profile.fetchProfile()
-  extractSkills()
+  extractSkills(false) // Non-force, just regex check on mount
 })
 
-function extractSkills() {
+async function extractSkills(forceAI = false) {
+   // 1. Try Regex first (Instant)
    const match = profile.user.bio.match(/Skills: (.*)$/)
    if (match) {
       skillsInput.value = match[1]
+      return
+   }
+
+   // 2. If forced or empty, try AI
+   if (forceAI && profile.user.bio) {
+      parsingSkills.value = true
+      try {
+         const { data } = await useFetch('/api/parse', {
+            method: 'POST',
+            body: { text: profile.user.bio, type: 'skills' }
+         })
+
+         if (data.value?.extracted) {
+            skillsInput.value = data.value.extracted
+            updateBioWithSkills() // Sync back to bio
+         }
+      } catch (e) {
+         console.error('AI Skills Parse failed', e)
+      } finally {
+         parsingSkills.value = false
+      }
    }
 }
 
