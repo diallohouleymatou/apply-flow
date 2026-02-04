@@ -3,7 +3,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai'
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const body = await readBody(event)
-  const { jobDescription, profile } = body
+  const { jobDescription, jobTitle, profile } = body
 
   if (!config.geminiApiKey) {
     throw createError({
@@ -30,6 +30,7 @@ export default defineEventHandler(async (event) => {
     Portfolio: ${profile.portfolio_url}
 
     Job Description:
+    ${jobTitle ? `Position: ${jobTitle}` : ''}
     ${jobDescription}
 
     Instructions:

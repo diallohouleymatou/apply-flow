@@ -13,6 +13,27 @@ export const useProfileStore = defineStore('profile', () => {
     cv_storage_path: null as string | null
   })
 
+  const profileCompleteness = computed(() => {
+    // Define key fields to check
+    const fields = ['full_name', 'title', 'bio', 'cv_storage_path']
+    const filled = fields.filter(key => {
+      const val = user.value[key as keyof typeof user.value]
+      return val && val.length > 0
+    }).length
+
+    // Optional fields (bonus points?)
+    const optionalFields = ['github_url', 'portfolio_url']
+    const filledOptional = optionalFields.filter(key => {
+      const val = user.value[key as keyof typeof user.value]
+      return val && val.length > 0
+    }).length
+
+    const totalScore = filled + (filledOptional * 0.5)
+    const maxScore = fields.length + (optionalFields.length * 0.5)
+
+    return Math.min(100, Math.round((totalScore / maxScore) * 100))
+  })
+
   const loading = ref(false)
 
   // Fetch profile from Supabase or LocalStorage
@@ -70,6 +91,7 @@ export const useProfileStore = defineStore('profile', () => {
 
   return {
     user,
+    profileCompleteness,
     loading,
     fetchProfile,
     updateProfile
